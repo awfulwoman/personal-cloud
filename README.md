@@ -32,7 +32,6 @@ flowchart TD
     Matrix[(Matrix homeserver)]
 
     %% Consumers of Gateway data
-    WikiCompiler[wiki-compiler] --> WikiSite([wiki-site<br/>Quartz])
 
     %% LLM runtime
     Ollama[Ollama<br/>Mac Mini Malcolm · OpenAI-compatible]
@@ -73,7 +72,6 @@ flowchart TD
     HJarvis -->|MCP HTTP| Gateway
     HJarvis --> WeatherMCP
     HJarvis --> JarvisTools
-    WikiCompiler -->|MCP HTTP| Gateway
     Ollama --> OllamaCloud
     CC -->|MCP HTTP| Gateway
     CC -.-> HAShared
@@ -89,7 +87,7 @@ Presents a proxy interface for many other services, in the form of CLI, MCP, and
 
 The MCP interface is served over streamable-http (`http://host:4000/mcp`). Clients register with `claude mcp add --transport http`, rather than the old SSE endpoint or hand-edited config.
 
-Each caller has its own bearer token on `/mcp` (Claude Code, the laptop, `gw` CLI, Hermes, Chives-Jarvis, wiki-compiler). The token's label names the caller in a per-request usage log. Per-client authorisation (different tool sets for different callers) is not built yet. [Authentik](#authentik) now runs on storage, but Gateway does not use it.
+Each caller has its own bearer token on `/mcp` (Claude Code, the laptop, `gw` CLI, Hermes, Chives-Jarvis). The token's label names the caller in a per-request usage log. Per-client authorisation (different tool sets for different callers) is not built yet. [Authentik](#authentik) now runs on storage, but Gateway does not use it.
 
 - Calendar (real Apple Calendar via [apple-calendar-server](https://github.com/awfulwoman/apple-calendar-server) — replaced Google Calendar)
 - Reminders (real Apple Reminders via [apple-reminders-server](https://github.com/awfulwoman/apple-reminders-server) — replaced Radicale)
@@ -175,10 +173,6 @@ Agent harness from Anthropic.
 
 Connects to Gateway and Home Assistant. Sessions run on `minipc-8gb-camina` by default, with Malcolm as a break-glass fallback.
 
-### Wiki: wiki-compiler and wiki-site
-
-[wiki-compiler](https://github.com/awfulwoman/wiki-compiler) compiles the Obsidian vault and Gateway's data (calendar, bookmarks, contacts, reminders, location) into an Obsidian-compatible wiki that an LLM maintains, with a citation on every fact. It reads Gateway through its own token. wiki-site serves the result as a static [Quartz](https://quartz.jzhao.xyz) site behind basic auth. wiki-compiler is the only writer. Both run on `server-64gb-storage`.
-
 ### translation-server
 
 [translation-server](https://github.com/awfulwoman/translation-server) translates documents (mostly German → English) with translategemma on Malcolm's Ollama. It has a DeepL v2-compatible API and a LAN web UI. A second container takes Paperless-ngx workflow webhooks and adds a linked English companion to each document. Internal only, on `server-64gb-storage`.
@@ -204,7 +198,7 @@ Not in the diagram. Each ZFS host runs [zfs-api](https://github.com/awfulwoman/z
 
 | Host | Role in this map |
 | --- | --- |
-| `server-64gb-storage` | Most services: Gateway, mail-archive-server, Matrix, n8n, Authentik, standalone MCPs, wiki-compiler/wiki-site, translation-server, Chives stack, Karakeep, Paperless-ngx |
+| `server-64gb-storage` | Most services: Gateway, mail-archive-server, Matrix, n8n, Authentik, standalone MCPs, translation-server, Chives stack, Karakeep, Paperless-ngx |
 | `apple-macmini-m4-16gb-malcolm` | Ollama, apple-calendar/contacts/reminders-server (native macOS); break-glass Claude Code host |
 | `minipc-8gb-agatha` | Hermes stack, Open WebUI |
 | `minipc-8gb-camina` | Default Claude Code host; Syncthing (Obsidian vaults), basic-memory, Wiki.js |
