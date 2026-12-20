@@ -2,7 +2,7 @@
 
 A high-level, aspirational overview of my personal cloud - the self-hosted personal automation ecosystem I'm steering towards.
 
-Last reviewed: 2026-10-25.
+Last reviewed: 2026-12-20.
 
 ## Overview
 
@@ -31,22 +31,18 @@ flowchart TD
     end
     Matrix[(Matrix homeserver)]
 
-    %% Consumers of Gateway data
-
     %% LLM runtime
     Ollama[Ollama<br/>Mac Mini Malcolm · OpenAI-compatible]
     OllamaCloud[(Ollama Cloud)]
 
-    %% Gateway + the services it proxies
-    Gateway[Gateway<br/>CLI · MCP streamable-http · API<br/>per-client bearer tokens]
+    %% Personal MCP servers (the split of the retired Gateway)
     SearchMCP[Search MCP<br/>SearXNG · Kagi]
     WeatherMCP[Weather MCP]
-    subgraph Services["Services proxied by Gateway"]
+    subgraph Personal["Personal MCP servers — per-caller bearer tokens"]
         direction LR
-        Calendar[Calendar] ~~~ Reminders[Reminders] ~~~ Contacts[Contacts]
-        Email[Email<br/>mail-archive-server] ~~~ Notes[Obsidian Notes] ~~~ Bookmarks[Bookmarks]
-        Geo[Geolocation] ~~~ Issues[Issues<br/>GitHub · awfulwoman/meta]
-        Posts[Site drafts<br/>micropub-server] ~~~ Webmentions[Webmentions<br/>webmention-server]
+        PIM[pim<br/>Calendar · Reminders · Contacts] ~~~ EmailMCP[email<br/>mail-archive-server] ~~~ Knowledge[knowledge<br/>Obsidian · Karakeep]
+        DevOps[devops<br/>Semaphore · repos · meta issues] ~~~ IndieWeb[indieweb<br/>Micropub · Webmentions]
+        Location[location<br/>OwnTracks] ~~~ Ebay[ebay<br/>Browse API]
     end
 
     %% Direct MCPs used by Hermes-Jarvis only
@@ -65,44 +61,45 @@ flowchart TD
     OpenWebUI -->|OpenAI-compatible API| HJarvis
     Chives --> Ollama
     Hermes --> Ollama
-    Chives -->|MCP HTTP· proxies Gateway tools| Gateway
     Chives --> WeatherMCP
     Chives --> SearchMCP
     Hermes --> Matrix
-    HJarvis -->|MCP HTTP| Gateway
+    HJarvis -->|MCP HTTP| Personal
     HJarvis --> WeatherMCP
     HJarvis --> JarvisTools
     Ollama --> OllamaCloud
-    CC -->|MCP HTTP| Gateway
+    CC -->|MCP HTTP| Personal
     CC -.-> HAShared
     CC -.-> HAPersonal
-    Gateway --> Services
 ```
 
 ## Systems
 
-### Gateway
+### Personal MCP servers
 
-Presents a proxy interface for many other services, in the form of CLI, MCP, and API.
+Seven small MCP servers, one repo and one composition each on
+`server-64gb-storage`, all streamable HTTP at `https://mcp-<name>.<infra>/mcp`.
+They replaced Gateway, a single 74-tool server, in December 2026
+([meta#72](https://github.com/awfulwoman/meta/issues/72)). Clients list them
+under short names:
 
-The MCP interface is served over streamable-http (`http://host:4000/mcp`). Clients register with `claude mcp add --transport http`, rather than the old SSE endpoint or hand-edited config.
+| Client name | Server | Tools |
+| --- | --- | --- |
+| `pim` | [mcp-pim](https://github.com/awfulwoman/mcp-pim) | Calendar, Reminders, Contacts — real Apple data via [apple-calendar-server](https://github.com/awfulwoman/apple-calendar-server), [apple-reminders-server](https://github.com/awfulwoman/apple-reminders-server), [apple-contacts-server](https://github.com/awfulwoman/apple-contacts-server) |
+| `email` | [mcp-email](https://github.com/awfulwoman/mcp-email) | Multi-account mail search via [mail-archive-server](https://github.com/awfulwoman/mail-archive-server) |
+| `knowledge` | [mcp-knowledge](https://github.com/awfulwoman/mcp-knowledge) | Obsidian notes (refuses paths outside the vault), Karakeep bookmarks |
+| `devops` | [mcp-devops](https://github.com/awfulwoman/mcp-devops) | Read-only Semaphore inspection, repo overviews, issues in `awfulwoman/meta` |
+| `indieweb` | [mcp-indieweb](https://github.com/awfulwoman/mcp-indieweb) | Draft posts via [micropub-server](https://github.com/awfulwoman/micropub-server) (drafts only); Webmentions via [webmention-server](https://github.com/awfulwoman/webmention-server) (list, reject, send — approving stays with the owner) |
+| `location` | [mcp-location](https://github.com/awfulwoman/mcp-location) | OwnTracks |
+| `ebay` | [mcp-ebay](https://github.com/awfulwoman/mcp-ebay) | Read-only eBay listings and search |
 
-Each caller has its own bearer token on `/mcp` (Claude Code, the laptop, `gw` CLI, Hermes, Chives-Jarvis). The token's label names the caller in a per-request usage log. Per-client authorisation (different tool sets for different callers) is not built yet. [Authentik](#authentik) now runs on storage, but Gateway does not use it.
+Each caller (Claude Code, opencode, Hermes-Jarvis) has its own bearer token per
+server, so access is scoped by which servers a client is given, and each token
+is its own off-switch. Every server logs one line per call, naming the caller.
 
-- Calendar (real Apple Calendar via [apple-calendar-server](https://github.com/awfulwoman/apple-calendar-server) — replaced Google Calendar)
-- Reminders (real Apple Reminders via [apple-reminders-server](https://github.com/awfulwoman/apple-reminders-server) — replaced Radicale)
-- Contacts (real macOS Contacts via [apple-contacts-server](https://github.com/awfulwoman/apple-contacts-server) — replaced Radicale)
-- Email (multi-account IMAP sync + search via [mail-archive-server](https://github.com/awfulwoman/mail-archive-server))
-- Obsidian notes
-- Bookmarks (Karakeep)
-- Issues (GitHub issues in a single repo, default `awfulwoman/meta`, via the GitHub REST API)
-- Geolocation (OwnTracks)
-- Site drafts (draft posts on awfulwoman.com via [micropub-server](https://github.com/awfulwoman/micropub-server); publishing and deleting stay in its web UI)
-- Webmentions (review what other sites have sent, and send for a post, via [webmention-server](https://github.com/awfulwoman/webmention-server); rejecting and sending only: approving stays with the owner, since a stranger's text reaches the agent, and it never trusts, blocks or deletes)
-
-The three Apple-backed services run natively on Malcolm (the always-on Mac), since EventKit and the Contacts framework are macOS-only and need a logged-in GUI session for the permission grant. Everything else runs in the Gateway container itself.
-
-Mastodon, Photos, Weather, and Search were on this list in an earlier draft of this document but were never built into Gateway — Weather and Search instead ended up as their own standalone MCP servers (see below), and the rest remain unbuilt. (The personal site did arrive later, as draft posts and Webmentions above.)
+The three Apple-backed services run natively on Malcolm (the always-on Mac),
+since EventKit and the Contacts framework are macOS-only and need a logged-in
+GUI session for the permission grant.
 
 ### Ollama
 
@@ -116,9 +113,9 @@ Allows access to cloud-based models via Ollama.
 
 ### Chives stack (Nabu · Jarvis) — legacy
 
-**Superseded by the Hermes stack below.** It still runs, but no new work goes into it. When it is retired, remove the `nabu`/`jarvis` compositions and the `jarvis` Gateway token. Then the `hermes-` prefix (see below) is no longer needed.
+**Superseded by the Hermes stack below.** It still runs, but no new work goes into it. When it is retired, remove the `nabu`/`jarvis` compositions. Then the `hermes-` prefix (see below) is no longer needed.
 
-The original agent stack: [Chives](https://github.com/awfulwoman/chives), a local-first Python agent talking to Ollama and reaching Gateway's tools by proxying them over MCP HTTP. Runs as two Telegram bots, `nabu` and `jarvis`, deployed on `server-64gb-storage`. Each is its own container with its own Telegram token, memory, and scheduled nudges.
+The original agent stack: [Chives](https://github.com/awfulwoman/chives), a local-first Python agent talking to Ollama. It used to reach Gateway's tools over MCP HTTP; since Gateway's retirement it has none of the personal tools. Runs as two Telegram bots, `nabu` and `jarvis`, deployed on `server-64gb-storage`. Each is its own container with its own Telegram token, memory, and scheduled nudges.
 
 Also has the Home Assistant MCP, the SearXNG search MCP and the weather MCP wired in.
 
@@ -129,7 +126,7 @@ The current agent stack: [Hermes Agent](https://github.com/NousResearch/hermes-a
 The two identities have very different tool access:
 
 - **Hermes-Nabu** (house agent) — only the Home Assistant MCP.
-- **Hermes-Jarvis** (general assistant) — the Gateway MCP (full tool set), the Home Assistant MCP, a weather MCP, GitHub's hosted MCP server (via a dedicated helperbot account, for forking public repos and opening PRs/issues), and the MCP of the self-hosted [n8n](#n8n) instance.
+- **Hermes-Jarvis** (general assistant) — all seven personal MCP servers, the Home Assistant MCP, a weather MCP, GitHub's hosted MCP server (via a dedicated helperbot account, for forking public repos and opening PRs/issues), and the MCP of the self-hosted [n8n](#n8n) instance.
 
 An earlier single multi-profile `hermes-agent` container ran both identities as Hermes "profiles," but profiles share one process environment — all of them ended up authenticating to Matrix as the same account (an acknowledged upstream bug). Splitting into one container per identity fixed that.
 
@@ -137,7 +134,7 @@ An earlier single multi-profile `hermes-agent` container ran both identities as 
 
 ### Standalone MCP servers
 
-All on `server-64gb-storage`, outside Gateway:
+All on `server-64gb-storage`, alongside the personal MCP servers:
 
 - **Search** — `mcp-searxng` (self-hosted SearXNG) and `mcp-kagisearch` (Kagi).
 - **Weather** — `mcp-weather`.
@@ -171,7 +168,7 @@ Same `ha-openai-compatible` wiring as above, pointed at the personal-agent ident
 
 Agent harness from Anthropic.
 
-Connects to Gateway and Home Assistant. Sessions run on `minipc-8gb-camina` by default, with Malcolm as a break-glass fallback.
+Connects to the personal MCP servers and Home Assistant. Sessions run on `minipc-8gb-camina` by default, with Malcolm as a break-glass fallback.
 
 ### translation-server
 
@@ -179,7 +176,7 @@ Connects to Gateway and Home Assistant. Sessions run on `minipc-8gb-camina` by d
 
 ### Authentik
 
-SSO on `server-64gb-storage`. Each OIDC app is defined as a blueprint from infra. Immich uses it now. More apps are to follow, possibly Gateway.
+SSO on `server-64gb-storage`. Each OIDC app is defined as a blueprint from infra. Immich uses it now. More apps are to follow.
 
 ### Personal site: micropub-server and webmention-server
 
@@ -188,7 +185,7 @@ Two small services sit around the static site (Hugo, [awfulwoman.com](https://aw
 - **micropub-server** takes posts from any Micropub client and commits them to the site's repo, then shares them to Mastodon (GoToSocial) and Bluesky. It is also the IndieAuth server the other service signs in through.
 - **webmention-server** receives Webmentions (replies, likes and reposts from other sites) and sends them for the site's own posts. Nothing shows on the site until it is approved. The site's pages fetch approved mentions in the browser, so they cost the build nothing. It tells Home Assistant when something needs review.
 
-Both are reachable from Gateway (above) for drafting and reviewing from a chat.
+Both are reachable through the `indieweb` MCP server (above) for drafting and reviewing from a chat.
 
 ### Ops
 
@@ -198,7 +195,7 @@ Not in the diagram. Each ZFS host runs [zfs-api](https://github.com/awfulwoman/z
 
 | Host | Role in this map |
 | --- | --- |
-| `server-64gb-storage` | Most services: Gateway, mail-archive-server, Matrix, n8n, Authentik, standalone MCPs, translation-server, Chives stack, Karakeep, Paperless-ngx |
+| `server-64gb-storage` | Most services: the personal MCP servers, mail-archive-server, Matrix, n8n, Authentik, standalone MCPs, translation-server, Chives stack, Karakeep, Paperless-ngx |
 | `apple-macmini-m4-16gb-malcolm` | Ollama, apple-calendar/contacts/reminders-server (native macOS); break-glass Claude Code host |
 | `minipc-8gb-agatha` | Hermes stack, Open WebUI |
 | `minipc-8gb-camina` | Default Claude Code host; Syncthing (Obsidian vaults), basic-memory, Wiki.js |
